@@ -1,17 +1,3 @@
-"""
-IMU Node  (node_id=0x01)
-
-Simulates a 6-DOF inertial measurement unit (accelerometer + gyroscope).
-Data is generated with superimposed sinusoidal motion + Gaussian noise to
-approximate a vehicle in flight.
-
-Message schedule
-----------------
-0x100  IMU_ACCEL      8 bytes   100 Hz
-0x101  IMU_GYRO       8 bytes   100 Hz
-0x102  IMU_HEARTBEAT  2 bytes     1 Hz
-"""
-
 import math
 import struct
 import time
@@ -20,19 +6,16 @@ import random
 from simulation.nodes.base_node import BaseNode, NodeStatus
 from simulation.bus.virtual_bus import VirtualBus
 
-# CAN message IDs
 MSG_IMU_ACCEL     = 0x100
 MSG_IMU_GYRO      = 0x101
 MSG_IMU_HEARTBEAT = 0x102
 
-# Timing
-ACCEL_PERIOD_S = 1.0 / 100   # 100 Hz
-GYRO_PERIOD_S  = 1.0 / 100   # 100 Hz
-HB_PERIOD_S    = 1.0          # 1 Hz
+ACCEL_PERIOD_S = 1.0 / 100
+GYRO_PERIOD_S  = 1.0 / 100
+HB_PERIOD_S    = 1.0
 
-# Encoding constants
-ACCEL_SCALE = 0.001   # LSB = 0.001 m/s²  → range ±32.768 m/s²
-GYRO_SCALE  = 0.01    # LSB = 0.01 °/s    → range ±327.68 °/s
+ACCEL_SCALE = 0.001   # 1 LSB = 0.001 m/s²
+GYRO_SCALE  = 0.01    # 1 LSB = 0.01 deg/s
 
 
 def _encode_int16(value: float, scale: float) -> int:
@@ -50,10 +33,6 @@ class IMUNode(BaseNode):
         self._last_gyro  = 0.0
         self._last_hb    = 0.0
 
-    # ------------------------------------------------------------------
-    # Tick
-    # ------------------------------------------------------------------
-
     def _tick(self, elapsed: float):
         now = time.monotonic()
 
@@ -69,12 +48,7 @@ class IMUNode(BaseNode):
             self.send_heartbeat(MSG_IMU_HEARTBEAT)
             self._last_hb = now
 
-    # ------------------------------------------------------------------
-    # Message builders
-    # ------------------------------------------------------------------
-
     def _send_accel(self, t: float):
-        # Simulated flight: ~1g on Z-axis, small oscillations on X/Y
         ax = 0.15 * math.sin(2 * math.pi * 0.5 * t) + random.gauss(0, 0.002)
         ay = 0.10 * math.cos(2 * math.pi * 0.3 * t) + random.gauss(0, 0.002)
         az = 9.81 + 0.05 * math.sin(2 * math.pi * 0.1 * t) + random.gauss(0, 0.005)

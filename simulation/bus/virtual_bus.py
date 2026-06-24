@@ -1,13 +1,3 @@
-"""
-Virtual CAN bus — thread-safe in-process bus that mimics python-can's
-interface without requiring physical hardware or OS-level drivers.
-
-All nodes share one VirtualBus instance. Messages are broadcast to every
-subscriber except the sender, preserving CAN's broadcast-by-nature semantic.
-Priority arbitration is modelled by sorting the delivery queue on arbitration_id
-(lower ID = higher priority) before each dispatch cycle.
-"""
-
 import threading
 import time
 import queue
@@ -29,18 +19,11 @@ class CANMessage:
 
 
 class VirtualBus:
-    """
-    Thread-safe virtual CAN bus.
-
-    Nodes call send() to place a message on the bus. The dispatcher thread
-    picks messages from the priority queue (lowest arbitration_id first) and
-    delivers them to all registered receive callbacks except the sender.
-    """
 
     def __init__(self, name: str = "vcan0", bitrate: int = 1_000_000):
         self.name = name
         self.bitrate = bitrate
-        self._subscribers: List[tuple] = []   # (node_name, callback)
+        self._subscribers: List[tuple] = []
         self._lock = threading.Lock()
         self._queue: queue.PriorityQueue = queue.PriorityQueue()
         self._stats = {"sent": 0, "delivered": 0, "errors": 0}
@@ -49,20 +32,12 @@ class VirtualBus:
             target=self._dispatch_loop, daemon=True, name="CANBusDispatch"
         )
 
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
-
     def start(self):
         self._running = True
         self._dispatch_thread.start()
 
     def stop(self):
         self._running = False
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     def subscribe(self, node_name: str, callback: Callable[[CANMessage], None]):
         with self._lock:
@@ -74,10 +49,6 @@ class VirtualBus:
 
     def stats(self) -> dict:
         return dict(self._stats)
-
-    # ------------------------------------------------------------------
-    # Internal
-    # ------------------------------------------------------------------
 
     def _dispatch_loop(self):
         while self._running:

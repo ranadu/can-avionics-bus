@@ -1,19 +1,3 @@
-"""
-Health Monitor Node  (node_id=0x05)
-
-The highest-priority node on the network (lowest message IDs: 0x001, 0x010).
-Watches for heartbeats from every other node and raises a FAULT_ALERT
-(0x001) if a node misses more than MAX_MISSED_HB consecutive heartbeats.
-
-A node is declared OFFLINE after OFFLINE_TIMEOUT_S of silence.
-
-Message schedule (transmit)
----------------------------
-0x001  FAULT_ALERT       4 bytes   on event   fault_code | node_id | data (uint16)
-0x010  HEALTH_STATUS     6 bytes   1 Hz        one status byte per monitored node
-0x011  MONITOR_HEARTBEAT 2 bytes   1 Hz
-"""
-
 import time
 import struct
 from dataclasses import dataclass, field
@@ -29,7 +13,6 @@ MSG_FAULT_ALERT       = 0x001
 MSG_HEALTH_STATUS     = 0x010
 MSG_MONITOR_HEARTBEAT = 0x011
 
-# Heartbeat message IDs for each monitored node
 HEARTBEAT_IDS = {
     "IMU":      0x102,
     "GPS":      0x203,
@@ -44,14 +27,13 @@ NODE_IDS = {
     "RECORDER": 0x04,
 }
 
-HB_TIMEOUT_S    = 2.5   # missed heartbeat threshold (node sends @ 1 Hz)
-OFFLINE_TIMEOUT = 5.0   # declare offline after this many seconds silent
+HB_TIMEOUT_S    = 2.5
+OFFLINE_TIMEOUT = 5.0
 MAX_MISSED      = 2
 
 HEALTH_PERIOD_S = 1.0
 HB_PERIOD_S     = 1.0
 
-# Fault codes
 FC_NODE_TIMEOUT = 0x01
 FC_NODE_OFFLINE = 0x02
 FC_NODE_ERROR   = 0x03
@@ -81,16 +63,11 @@ class HealthMonitor(BaseNode):
             name: NodeHealth(name=name, node_id=nid)
             for name, nid in NODE_IDS.items()
         }
-        # Map heartbeat CAN ID → node name for fast lookup
         self._hb_map: Dict[int, str] = {
             v: k for k, v in HEARTBEAT_IDS.items()
         }
 
-        self.fault_log = []   # list of (timestamp, fault_code, node_name)
-
-    # ------------------------------------------------------------------
-    # Tick
-    # ------------------------------------------------------------------
+        self.fault_log = []
 
     def _tick(self, elapsed: float):
         now = time.monotonic()
@@ -105,10 +82,6 @@ class HealthMonitor(BaseNode):
             self.send_heartbeat(MSG_MONITOR_HEARTBEAT)
             self._last_hb = now
 
-    # ------------------------------------------------------------------
-    # Receive
-    # ------------------------------------------------------------------
-
     def _on_receive(self, msg: CANMessage):
         node_name = self._hb_map.get(msg.arbitration_id)
         if node_name is None:
@@ -118,7 +91,6 @@ class HealthMonitor(BaseNode):
         nh.last_hb_ts = msg.timestamp
         nh.missed_hbs = 0
 
-        # Decode embedded status from heartbeat byte 1
         if len(msg.data) >= 2:
             raw_status = msg.data[1]
             try:
@@ -132,10 +104,6 @@ class HealthMonitor(BaseNode):
                 print(f"{Fore.GREEN}[HEALTH] {node_name} recovered{Style.RESET_ALL}")
 
             nh.status = new_status
-
-    # ------------------------------------------------------------------
-    # Fault detection
-    # ------------------------------------------------------------------
 
     def _check_timeouts(self, now: float):
         for name, nh in self._nodes.items():
@@ -162,20 +130,11 @@ class HealthMonitor(BaseNode):
         self.send(MSG_FAULT_ALERT, data)
         self.fault_log.append((time.monotonic(), code, node_name))
 
-    # ------------------------------------------------------------------
-    # Transmit
-    # ------------------------------------------------------------------
-
     def _send_health_status(self):
         order = ["IMU", "GPS", "DISPLAY", "RECORDER"]
         payload = bytes([int(self._nodes[n].status) for n in order])
-        # Pad to 6 bytes: [imu, gps, disp, rec, monitor_status=OK, reserved]
         payload += bytes([int(NodeStatus.OK), 0x00])
         self.send(MSG_HEALTH_STATUS, payload)
-
-    # ------------------------------------------------------------------
-    # Inspection
-    # ------------------------------------------------------------------
 
     def node_status_summary(self) -> dict:
         return {n: nh.status.name for n, nh in self._nodes.items()}

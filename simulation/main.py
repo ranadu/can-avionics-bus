@@ -1,18 +1,8 @@
 """
-CAN Avionics Bus — Main Simulation Entry Point
-===============================================
-Usage
------
-    python -m simulation.main [--scenario SCENARIO] [--duration SECONDS]
+CAN Avionics Bus Simulation
+Usage: python -m simulation.main [--scenario SCENARIO] [--duration SECONDS]
 
-Scenarios
----------
-    normal          All nodes running, no faults (default)
-    gps_dropout     GPS node stops after 5 s
-    imu_recovery    IMU stops at 4 s, recovers at 9 s
-    dual_failure    IMU + GPS drop simultaneously at 5 s
-    degraded        IMU enters WARN state at 3 s
-    late_join       Display node joins 5 s late
+Scenarios: normal, gps_dropout, imu_recovery, dual_failure, degraded, late_join
 """
 
 import argparse
@@ -20,7 +10,6 @@ import sys
 import time
 import os
 
-# Allow running as `python simulation/main.py` from the project root
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from colorama import Fore, Style, init as colorama_init
@@ -64,9 +53,7 @@ def print_status(monitor: HealthMonitor, bus, recorder, t: float):
         f"  Bus msgs:   sent={stats['sent']}  delivered={stats['delivered']}  "
         f"errors={stats['errors']}"
     )
-    lines.append(
-        f"  Recorded:   {recorder._msg_count} frames logged"
-    )
+    lines.append(f"  Recorded:   {recorder._msg_count} frames logged")
     faults = len(monitor.fault_log)
     color  = Fore.RED if faults else Fore.GREEN
     lines.append(f"  Faults:     {color}{faults}{Style.RESET_ALL}")
@@ -77,16 +64,14 @@ def run(scenario_name: str = "normal", duration: float = 15.0):
     print(BANNER)
     print(f"{Fore.CYAN}Scenario : {scenario_name}  |  Duration : {duration}s{Style.RESET_ALL}\n")
 
-    # ── Bus ──────────────────────────────────────────────────────────
     bus = VirtualBus(name="vcan0", bitrate=1_000_000)
     bus.start()
 
-    # ── Nodes ────────────────────────────────────────────────────────
-    imu       = IMUNode(bus)
-    gps       = GPSNode(bus)
-    display   = DisplayNode(bus)
-    recorder  = RecorderNode(bus)
-    monitor   = HealthMonitor(bus)
+    imu      = IMUNode(bus)
+    gps      = GPSNode(bus)
+    display  = DisplayNode(bus)
+    recorder = RecorderNode(bus)
+    monitor  = HealthMonitor(bus)
 
     node_map = {
         "IMU":      imu,
@@ -96,7 +81,6 @@ def run(scenario_name: str = "normal", duration: float = 15.0):
         "HEALTH":   monitor,
     }
 
-    # ── Fault Scenario ───────────────────────────────────────────────
     if scenario_name == "gps_dropout":
         scenarios.single_node_dropout(node_map)
     elif scenario_name == "imu_recovery":
@@ -106,12 +90,10 @@ def run(scenario_name: str = "normal", duration: float = 15.0):
     elif scenario_name == "degraded":
         scenarios.degraded_status(node_map)
     elif scenario_name == "late_join":
-        # Display starts late — don't start it with the rest
         del node_map["DISPLAY"]
         scenarios.late_node_join({"DISPLAY": display})
-        node_map["DISPLAY"] = display  # keep ref for status
+        node_map["DISPLAY"] = display
 
-    # ── Start ────────────────────────────────────────────────────────
     print(f"{Fore.WHITE}Starting nodes...{Style.RESET_ALL}")
     start_nodes = [imu, gps, recorder, monitor]
     if scenario_name != "late_join":
@@ -120,10 +102,8 @@ def run(scenario_name: str = "normal", duration: float = 15.0):
         node.start()
         print(f"  {Fore.GREEN}✓{Style.RESET_ALL}  {node.name}")
 
-    # ── Main loop ────────────────────────────────────────────────────
     print(f"\n{Fore.WHITE}Running simulation...{Style.RESET_ALL}")
-    t_start   = time.monotonic()
-    tick_interval = 2.0
+    t_start = time.monotonic()
 
     try:
         while True:
@@ -131,19 +111,16 @@ def run(scenario_name: str = "normal", duration: float = 15.0):
             if elapsed >= duration:
                 break
             print_status(monitor, bus, recorder, elapsed)
-            time.sleep(tick_interval)
-
+            time.sleep(2.0)
     except KeyboardInterrupt:
-        print(f"\n{Fore.YELLOW}Interrupted by user.{Style.RESET_ALL}")
+        print(f"\n{Fore.YELLOW}Interrupted.{Style.RESET_ALL}")
 
-    # ── Shutdown ─────────────────────────────────────────────────────
-    print(f"\n{Fore.WHITE}Shutting down nodes...{Style.RESET_ALL}")
+    print(f"\n{Fore.WHITE}Shutting down...{Style.RESET_ALL}")
     for node in [imu, gps, display, recorder, monitor]:
         node.stop()
     bus.stop()
     recorder.close()
 
-    # ── Final Report ─────────────────────────────────────────────────
     elapsed = time.monotonic() - t_start
     stats   = bus.stats()
     print(f"\n{Fore.CYAN}═══ Simulation Complete ════════════════════════════════{Style.RESET_ALL}")
@@ -176,11 +153,7 @@ if __name__ == "__main__":
         "--scenario", default="normal",
         choices=["normal", "gps_dropout", "imu_recovery", "dual_failure",
                  "degraded", "late_join"],
-        help="Fault scenario to run"
     )
-    parser.add_argument(
-        "--duration", type=float, default=15.0,
-        help="Simulation duration in seconds (default: 15)"
-    )
+    parser.add_argument("--duration", type=float, default=15.0)
     args = parser.parse_args()
     run(scenario_name=args.scenario, duration=args.duration)

@@ -1,17 +1,3 @@
-"""
-Display Node  (node_id=0x03)
-
-Represents a cockpit display unit (CDU) or multi-function display (MFD).
-In this simulation the node is a consumer — it subscribes to IMU and GPS
-messages, decodes them, and maintains an internal "display state" that the
-main simulation can query to verify data flow.
-
-Message schedule (transmit)
----------------------------
-0x300  DISPLAY_STATUS     3 bytes   1 Hz   mode | pages_rendered (uint16)
-0x301  DISPLAY_HEARTBEAT  2 bytes   1 Hz
-"""
-
 import struct
 import time
 
@@ -36,17 +22,12 @@ class DisplayNode(BaseNode):
         self._last_stat = 0.0
         self._last_hb   = 0.0
         self._pages     = 0
-        self._mode      = 0x01   # 0x01 = flight data mode
+        self._mode      = 0x01
 
-        # Latest decoded values (for inspection / logging)
         self.latest_accel = (0.0, 0.0, 0.0)
         self.latest_gyro  = (0.0, 0.0, 0.0)
         self.latest_lat   = 0.0
         self.latest_lon   = 0.0
-
-    # ------------------------------------------------------------------
-    # Tick
-    # ------------------------------------------------------------------
 
     def _tick(self, elapsed: float):
         now = time.monotonic()
@@ -58,10 +39,6 @@ class DisplayNode(BaseNode):
         if now - self._last_hb >= HB_PERIOD_S:
             self.send_heartbeat(MSG_DISPLAY_HEARTBEAT)
             self._last_hb = now
-
-    # ------------------------------------------------------------------
-    # Receive
-    # ------------------------------------------------------------------
 
     def _on_receive(self, msg: CANMessage):
         if msg.arbitration_id == MSG_IMU_ACCEL and len(msg.data) >= 6:
@@ -85,10 +62,6 @@ class DisplayNode(BaseNode):
             lat_raw, lon_raw = struct.unpack_from("<ii", msg.data)
             self.latest_lat = lat_raw / 1e7
             self.latest_lon = lon_raw / 1e7
-
-    # ------------------------------------------------------------------
-    # Transmit
-    # ------------------------------------------------------------------
 
     def _send_status(self):
         pages_lo = self._pages & 0xFF
