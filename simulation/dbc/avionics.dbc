@@ -1,0 +1,152 @@
+VERSION ""
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_DEF_SGTYPE_VAL_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_DEF_
+	BA_DEF_DEF_
+	BU_SG_REL_
+
+BS_:
+
+BU_: IMU GPS DISPLAY RECORDER HEALTH_MONITOR
+
+BO_ 1 FAULT_ALERT: 4 HEALTH_MONITOR
+ SG_ FAULT_CODE : 0|8@1+ (1,0) [0|255] "" DISPLAY,RECORDER
+ SG_ FAULTED_NODE_ID : 8|8@1+ (1,0) [0|255] "" DISPLAY,RECORDER
+ SG_ FAULT_DATA : 16|16@1+ (1,0) [0|65535] "" RECORDER
+
+BO_ 16 HEALTH_STATUS: 6 HEALTH_MONITOR
+ SG_ IMU_STATUS : 0|8@1+ (1,0) [0|2] "" DISPLAY,RECORDER
+ SG_ GPS_STATUS : 8|8@1+ (1,0) [0|2] "" DISPLAY,RECORDER
+ SG_ DISPLAY_STATUS_BYTE : 16|8@1+ (1,0) [0|2] "" RECORDER
+ SG_ RECORDER_STATUS_BYTE : 24|8@1+ (1,0) [0|2] "" RECORDER
+ SG_ MONITOR_STATUS : 32|8@1+ (1,0) [0|2] "" RECORDER
+ SG_ RESERVED_0 : 40|8@1+ (1,0) [0|255] "" RECORDER
+
+BO_ 17 MONITOR_HEARTBEAT: 2 HEALTH_MONITOR
+ SG_ NODE_ID : 0|8@1+ (1,0) [0|255] "" RECORDER
+ SG_ STATUS : 8|8@1+ (1,0) [0|2] "" RECORDER
+
+BO_ 256 IMU_ACCEL: 8 IMU
+ SG_ ACCEL_X : 0|16@1- (0.001,0) [-32.768|32.767] "m/s^2" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ ACCEL_Y : 16|16@1- (0.001,0) [-32.768|32.767] "m/s^2" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ ACCEL_Z : 32|16@1- (0.001,0) [-32.768|32.767] "m/s^2" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ TIMESTAMP_MS : 48|16@1+ (1,0) [0|65535] "ms" RECORDER
+
+BO_ 257 IMU_GYRO: 8 IMU
+ SG_ GYRO_X : 0|16@1- (0.01,0) [-327.68|327.67] "deg/s" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ GYRO_Y : 16|16@1- (0.01,0) [-327.68|327.67] "deg/s" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ GYRO_Z : 32|16@1- (0.01,0) [-327.68|327.67] "deg/s" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ TIMESTAMP_MS : 48|16@1+ (1,0) [0|65535] "ms" RECORDER
+
+BO_ 258 IMU_HEARTBEAT: 2 IMU
+ SG_ NODE_ID : 0|8@1+ (1,0) [0|255] "" HEALTH_MONITOR
+ SG_ STATUS : 8|8@1+ (1,0) [0|2] "" HEALTH_MONITOR
+
+BO_ 512 GPS_POSITION: 8 GPS
+ SG_ LATITUDE : 0|32@1- (1e-07,0) [-90|90] "deg" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ LONGITUDE : 32|32@1- (1e-07,0) [-180|180] "deg" DISPLAY,RECORDER,HEALTH_MONITOR
+
+BO_ 513 GPS_VELOCITY: 6 GPS
+ SG_ VEL_NORTH : 0|16@1- (0.01,0) [-327.68|327.67] "m/s" DISPLAY,RECORDER
+ SG_ VEL_EAST : 16|16@1- (0.01,0) [-327.68|327.67] "m/s" DISPLAY,RECORDER
+ SG_ VEL_DOWN : 32|16@1- (0.01,0) [-327.68|327.67] "m/s" DISPLAY,RECORDER
+
+BO_ 514 GPS_STATUS: 4 GPS
+ SG_ FIX_TYPE : 0|8@1+ (1,0) [0|5] "" DISPLAY,RECORDER,HEALTH_MONITOR
+ SG_ NUM_SATELLITES : 8|8@1+ (1,0) [0|32] "" DISPLAY,RECORDER
+ SG_ HDOP : 16|8@1+ (0.1,0) [0|25.5] "" DISPLAY,RECORDER
+ SG_ RESERVED_1 : 24|8@1+ (1,0) [0|255] "" RECORDER
+
+BO_ 515 GPS_HEARTBEAT: 2 GPS
+ SG_ NODE_ID : 0|8@1+ (1,0) [0|255] "" HEALTH_MONITOR
+ SG_ STATUS : 8|8@1+ (1,0) [0|2] "" HEALTH_MONITOR
+
+BO_ 768 DISPLAY_STATUS: 3 DISPLAY
+ SG_ DISPLAY_MODE : 0|8@1+ (1,0) [0|255] "" RECORDER
+ SG_ PAGES_RENDERED : 8|16@1+ (1,0) [0|65535] "" RECORDER
+
+BO_ 769 DISPLAY_HEARTBEAT: 2 DISPLAY
+ SG_ NODE_ID : 0|8@1+ (1,0) [0|255] "" HEALTH_MONITOR
+ SG_ STATUS : 8|8@1+ (1,0) [0|2] "" HEALTH_MONITOR
+
+BO_ 1024 RECORDER_STATUS: 5 RECORDER
+ SG_ MSG_COUNT : 0|32@1+ (1,0) [0|4294967295] "" HEALTH_MONITOR,DISPLAY
+ SG_ STORAGE_OK : 32|8@1+ (1,0) [0|1] "" HEALTH_MONITOR,DISPLAY
+
+BO_ 1025 RECORDER_HEARTBEAT: 2 RECORDER
+ SG_ NODE_ID : 0|8@1+ (1,0) [0|255] "" HEALTH_MONITOR
+ SG_ STATUS : 8|8@1+ (1,0) [0|2] "" HEALTH_MONITOR
+
+CM_ BU_ IMU "6-DOF Inertial Measurement Unit — accelerometer and gyroscope data at 100 Hz";
+CM_ BU_ GPS "GNSS receiver — position, velocity, fix quality at 10 Hz";
+CM_ BU_ DISPLAY "Cockpit Multi-Function Display — consumes sensor data, renders flight info";
+CM_ BU_ RECORDER "Flight Data Recorder — logs all CAN frames to non-volatile storage";
+CM_ BU_ HEALTH_MONITOR "Network health supervisor — detects node failures via heartbeat watchdog";
+
+CM_ BO_ 1 "Highest-priority fault alert broadcast by the health monitor on node failure or recovery";
+CM_ BO_ 16 "Periodic health status summary — one byte per monitored node";
+CM_ BO_ 256 "IMU linear acceleration on three axes, 100 Hz, little-endian signed fixed-point";
+CM_ BO_ 257 "IMU angular rate on three axes, 100 Hz, little-endian signed fixed-point";
+CM_ BO_ 512 "GPS geodetic position — latitude and longitude as signed 32-bit integers scaled by 1e-7";
+CM_ BO_ 513 "GPS velocity components in North/East/Down frame, cm/s";
+CM_ BO_ 514 "GPS receiver status: fix type, satellite count, HDOP";
+
+CM_ SG_ 256 ACCEL_X "Longitudinal acceleration (positive forward)";
+CM_ SG_ 256 ACCEL_Y "Lateral acceleration (positive right)";
+CM_ SG_ 256 ACCEL_Z "Vertical acceleration (positive down, ~9.81 in level flight)";
+CM_ SG_ 257 GYRO_X "Roll rate (positive right-wing-down)";
+CM_ SG_ 257 GYRO_Y "Pitch rate (positive nose-up)";
+CM_ SG_ 257 GYRO_Z "Yaw rate (positive nose-right)";
+CM_ SG_ 512 LATITUDE "WGS-84 latitude in degrees × 1e7 (signed)";
+CM_ SG_ 512 LONGITUDE "WGS-84 longitude in degrees × 1e7 (signed)";
+CM_ SG_ 514 FIX_TYPE "0=no fix  1=dead reckoning  2=2D  3=3D  4=GNSS+DR  5=time-only";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 10000;
+BA_DEF_ BO_ "GenMsgSendType"  STRING;
+
+BA_ "GenMsgCycleTime" BO_ 1    0;
+BA_ "GenMsgCycleTime" BO_ 16   1000;
+BA_ "GenMsgCycleTime" BO_ 17   1000;
+BA_ "GenMsgCycleTime" BO_ 256  10;
+BA_ "GenMsgCycleTime" BO_ 257  10;
+BA_ "GenMsgCycleTime" BO_ 258  1000;
+BA_ "GenMsgCycleTime" BO_ 512  100;
+BA_ "GenMsgCycleTime" BO_ 513  100;
+BA_ "GenMsgCycleTime" BO_ 514  1000;
+BA_ "GenMsgCycleTime" BO_ 515  1000;
+BA_ "GenMsgCycleTime" BO_ 768  1000;
+BA_ "GenMsgCycleTime" BO_ 769  1000;
+BA_ "GenMsgCycleTime" BO_ 1024 1000;
+BA_ "GenMsgCycleTime" BO_ 1025 1000;
+
+BA_ "GenMsgSendType" BO_ 1    "Event";
+BA_ "GenMsgSendType" BO_ 16   "Cyclic";
+BA_ "GenMsgSendType" BO_ 256  "Cyclic";
+BA_ "GenMsgSendType" BO_ 257  "Cyclic";
+BA_ "GenMsgSendType" BO_ 512  "Cyclic";
+
+VAL_ 258 STATUS 0 "OK" 1 "WARN" 2 "ERROR" 255 "OFFLINE";
+VAL_ 515 STATUS 0 "OK" 1 "WARN" 2 "ERROR" 255 "OFFLINE";
+VAL_ 769 STATUS 0 "OK" 1 "WARN" 2 "ERROR" 255 "OFFLINE";
+VAL_ 1025 STATUS 0 "OK" 1 "WARN" 2 "ERROR" 255 "OFFLINE";
+VAL_ 16 IMU_STATUS 0 "OK" 1 "WARN" 2 "ERROR" 255 "OFFLINE";
+VAL_ 16 GPS_STATUS 0 "OK" 1 "WARN" 2 "ERROR" 255 "OFFLINE";
+VAL_ 514 FIX_TYPE 0 "NO_FIX" 1 "DEAD_RECKONING" 2 "FIX_2D" 3 "FIX_3D" 4 "GNSS_DR" 5 "TIME_ONLY";
+VAL_ 1 FAULT_CODE 1 "NODE_TIMEOUT" 2 "NODE_OFFLINE" 3 "NODE_ERROR" 16 "NODE_RECOVERED";

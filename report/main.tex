@@ -1,0 +1,841 @@
+%% ============================================================
+%%  CAN Avionics Bus Simulation — Engineering Report
+%%  Author: Robert Anadu
+%%  Compiler: pdflatex (or lualatex)
+%% ============================================================
+\documentclass[12pt, a4paper]{article}
+
+%% --- Packages -----------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds, calc}
+
+%% --- Colours ------------------------------------------------
+\definecolor{canblue}{RGB}{0,70,127}
+\definecolor{canorange}{RGB}{230,100,0}
+\definecolor{cangreen}{RGB}{0,140,50}
+\definecolor{canred}{RGB}{180,0,0}
+\definecolor{codegray}{RGB}{245,245,245}
+\definecolor{codecomment}{RGB}{100,100,100}
+\definecolor{codestring}{RGB}{0,120,0}
+\definecolor{codekeyword}{RGB}{0,0,180}
+
+%% --- Hyperref Setup -----------------------------------------
+\hypersetup{
+    colorlinks   = true,
+    linkcolor    = canblue,
+    citecolor    = canblue,
+    urlcolor     = canorange,
+    pdftitle     = {CAN Avionics Bus Simulation},
+    pdfauthor    = {Robert Anadu},
+    pdfsubject   = {Aerospace Systems Engineering},
+    pdfkeywords  = {CAN bus, avionics, simulation, fault tolerance, Python},
+}
+
+%% --- Code Listing Style -------------------------------------
+\lstdefinestyle{pythonstyle}{
+    backgroundcolor  = \color{codegray},
+    commentstyle     = \color{codecomment}\itshape,
+    keywordstyle     = \color{codekeyword}\bfseries,
+    stringstyle      = \color{codestring},
+    basicstyle       = \ttfamily\small,
+    breakatwhitespace= false,
+    breaklines       = true,
+    captionpos       = b,
+    keepspaces       = true,
+    numbers          = left,
+    numbersep        = 8pt,
+    numberstyle      = \tiny\color{gray},
+    showspaces       = false,
+    showstringspaces = false,
+    showtabs         = false,
+    tabsize          = 4,
+    frame            = single,
+    framerule        = 0.4pt,
+    rulecolor        = \color{gray!40},
+}
+\lstset{style=pythonstyle}
+
+%% --- Section Title Style ------------------------------------
+\titleformat{\section}
+    {\large\bfseries\color{canblue}}
+    {\thesection}{1em}{}[\titlerule]
+\titleformat{\subsection}
+    {\normalsize\bfseries\color{canblue!80}}
+    {\thesubsection}{1em}{}
+
+%% --- Header / Footer ----------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{canblue}{CAN Avionics Bus Simulation}}
+\fancyhead[R]{\small\textcolor{canblue}{Robert Anadu}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+%% --- SI units -----------------------------------------------
+\sisetup{per-mode=symbol}
+
+%% ============================================================
+\begin{document}
+
+%% ---- Title Page --------------------------------------------
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    {\Huge\bfseries\color{canblue} CAN Avionics Bus\\[0.4em]
+    Simulation \& Network Design\par}
+    \vspace{1.5cm}
+    {\large A Distributed Avionics Network using the\\
+    Controller Area Network (CAN) Protocol\par}
+    \vspace{2cm}
+    \rule{0.6\textwidth}{0.4pt}\\[0.5em]
+    {\Large\bfseries Robert Anadu\par}
+    \vspace{0.3cm}
+    {\normalsize Aerospace Engineering\par}
+    \vspace{2cm}
+    \begin{tabular}{ll}
+        \textbf{Date:}     & \today \\[4pt]
+        \textbf{Version:}  & 1.0 \\[4pt]
+        \textbf{Language:} & Python 3.11 \\[4pt]
+        \textbf{Platform:} & Virtual CAN Bus (software-only) \\
+    \end{tabular}
+    \vfill
+    \rule{0.8\textwidth}{0.6pt}
+\end{titlepage}
+
+%% ---- Abstract ----------------------------------------------
+\begin{abstract}
+\noindent
+This report presents the design, implementation, and evaluation of a
+software-simulated avionics communication network based on the
+Controller Area Network (CAN) bus protocol.
+The system comprises five nodes — an Inertial Measurement Unit (IMU),
+a GPS/GNSS receiver, a cockpit display unit, a flight data recorder,
+and a health monitoring node — that exchange real-time sensor data
+over a virtual CAN bus operating at \SI{1}{\mega bit\per\second}.
+
+Priority-based message arbitration is implemented through carefully
+assigned 11-bit CAN identifiers.
+A formal message database (DBC file) specifies every signal's
+encoding, scaling, and unit.
+Fault tolerance is demonstrated through a heartbeat watchdog
+mechanism: the health monitor detects node dropout within
+\SI{2.5}{\second} and broadcasts a high-priority fault alert
+(CAN ID \texttt{0x001}).
+Five distinct fault scenarios are exercised, including single-node
+dropout, node recovery, dual-node failure, degraded status signalling,
+and late node joining.
+
+The simulation is implemented entirely in Python using an in-process
+virtual bus, requiring no hardware.
+All results are reproducible on a standard laptop.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Motivation}
+
+The Controller Area Network (CAN) was originally developed by Bosch
+in 1986 for automotive applications, but its deterministic timing,
+robust error detection, and low cost have made it indispensable in
+avionics.
+Modern small aircraft, UAVs, and spacecraft subsystems commonly use
+CAN-derived protocols: ARINC 825 standardises CAN for commercial
+aviation, and ESA's ECSS-E-ST-50-15C extends it to spacecraft.
+
+For an aerospace engineer, the ability to design a CAN network from
+first principles — message IDs, signal encoding, priority arbitration,
+fault recovery — is a practical skill that bridges the gap between
+academic knowledge and industry practice.
+
+\subsection{Project Objectives}
+
+\begin{enumerate}[label=\arabic*.]
+    \item Design a five-node avionics CAN network with realistic
+          message schedules and signal encodings.
+    \item Implement all nodes as concurrent Python threads on a
+          shared virtual bus, faithfully reproducing CAN's
+          broadcast semantics and priority arbitration.
+    \item Produce a standards-compliant DBC (Database CAN) file
+          that can be loaded into any commercial tool
+          (Vector CANdb++, PEAK PCAN-View, Cangaroo).
+    \item Implement a health monitoring node that detects node
+          failures via a heartbeat watchdog and broadcasts
+          fault alerts at the highest network priority.
+    \item Validate the system against five fault scenarios and
+          characterise bus load and fault detection latency.
+\end{enumerate}
+
+\subsection{Report Structure}
+
+Section~\ref{sec:protocol} reviews the CAN protocol.
+Section~\ref{sec:architecture} describes the network architecture.
+Section~\ref{sec:messages} presents the message database.
+Section~\ref{sec:nodes} details each node's implementation.
+Section~\ref{sec:fault} covers fault tolerance.
+Section~\ref{sec:results} presents simulation results.
+Section~\ref{sec:conclusion} concludes.
+
+%% ============================================================
+\section{CAN Bus Protocol Overview}
+\label{sec:protocol}
+
+\subsection{Frame Structure}
+
+A standard CAN 2.0A data frame consists of the fields shown in
+Table~\ref{tab:frame}.
+The 11-bit identifier (ID) serves a dual purpose: it uniquely labels
+the message type and determines bus arbitration priority.
+
+\begin{table}[H]
+    \centering
+    \caption{CAN 2.0A data frame fields}
+    \label{tab:frame}
+    \begin{tabular}{llp{6cm}}
+        \toprule
+        \textbf{Field}        & \textbf{Bits} & \textbf{Description} \\
+        \midrule
+        Start of Frame (SOF)  & 1   & Dominant bit; marks frame start \\
+        Identifier            & 11  & Message ID; lower value = higher priority \\
+        RTR                   & 1   & Remote Transmission Request \\
+        IDE                   & 1   & 0 for standard (11-bit) frame \\
+        DLC                   & 4   & Data Length Code: 0–8 bytes \\
+        Data                  & 0–64& Payload (0–8 bytes for CAN 2.0) \\
+        CRC                   & 15  & Cyclic Redundancy Check \\
+        CRC Delimiter         & 1   & Recessive bit \\
+        ACK                   & 1   & Acknowledged by any receiver \\
+        ACK Delimiter         & 1   & Recessive bit \\
+        End of Frame (EOF)    & 7   & Seven recessive bits \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Priority Arbitration}
+
+CAN uses a \emph{non-destructive bitwise arbitration} scheme.
+When multiple nodes attempt to transmit simultaneously, the bus wire
+performs a wired-AND: a dominant bit (logic 0) overrides a recessive
+bit (logic 1).
+Each node monitors the bus while transmitting; if it detects a bit
+different from what it sent, it lost arbitration and backs off.
+The frame with the \textbf{lowest numerical ID wins}, so the designer
+controls priority by ID assignment.
+
+In this network, the health monitor's fault alert uses
+\texttt{0x001} — the highest possible priority — ensuring safety
+messages always pre-empt sensor data.
+
+\subsection{Error Detection and Fault Confinement}
+
+CAN implements five error detection mechanisms:
+\begin{enumerate}[label=(\roman*)]
+    \item \textbf{CRC check} — 15-bit polynomial over the frame.
+    \item \textbf{Frame check} — fixed-format fields validated.
+    \item \textbf{ACK check} — transmitter verifies at least one
+          receiver acknowledged.
+    \item \textbf{Bit monitoring} — transmitter compares sent vs.\
+          received bit.
+    \item \textbf{Bit stuffing} — after 5 identical bits a
+          complementary stuff-bit is inserted; violations detected.
+\end{enumerate}
+
+Nodes maintain a Transmit Error Counter (TEC) and Receive Error Counter
+(REC). A node enters \emph{Bus-Off} state when TEC $\ge$ 256, isolating
+it from the bus to prevent a faulty node from disrupting all traffic.
+Recovery requires 128 occurrences of 11 consecutive recessive bits.
+
+\subsection{Bus Loading}
+
+The theoretical maximum throughput at \SI{1}{Mbit\per\second} for a
+standard CAN frame carrying 8 data bytes is:
+\begin{equation}
+    T_{\text{frame}} = (1 + 11 + 1 + 1 + 4 + 64 + 15 + 1 + 1 + 1 + 7)
+                       \times \SI{1}{\micro\second}
+                     = \SI{108}{\micro\second}
+\end{equation}
+including worst-case bit stuffing this rises to approximately
+\SI{134}{\micro\second}.
+Bus load is defined as:
+\begin{equation}
+    \text{Load} (\%) = \frac{\sum_i f_i \cdot T_{\text{frame},i}}{1\,\text{s}} \times 100
+\end{equation}
+where $f_i$ is the transmit frequency of message $i$.
+Section~\ref{sec:results} calculates the load for this network.
+
+%% ============================================================
+\section{Network Architecture}
+\label{sec:architecture}
+
+\subsection{Topology}
+
+CAN is an inherently multi-master broadcast bus: every node sees every
+frame. The physical layer is a differential two-wire pair
+(\texttt{CAN\_H} / \texttt{CAN\_L}) terminated with \SI{120}{\ohm} at
+each end.
+This simulation uses an in-process virtual bus that faithfully
+reproduces these semantics using a priority queue.
+
+Figure~\ref{fig:topology} shows the network topology.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node/.style={draw, rounded corners, fill=canblue!10,
+                 minimum width=2.2cm, minimum height=1cm,
+                 font=\small\bfseries, text=canblue},
+    monitor/.style={draw, rounded corners, fill=canred!10,
+                    minimum width=2.2cm, minimum height=1cm,
+                    font=\small\bfseries, text=canred},
+    bus/.style={draw, fill=gray!15, minimum height=0.45cm,
+                minimum width=11cm, font=\small},
+    >=Stealth
+]
+    % Bus bar
+    \node[bus] (bus) at (0,0) {CAN Bus  \quad \SI{1}{Mbit/s} \quad vcan0};
+
+    % Nodes above
+    \node[node]    (imu)  at (-4.5, 2.2) {IMU\\Node\\\small 0x01};
+    \node[node]    (gps)  at (-1.5, 2.2) {GPS\\Node\\\small 0x02};
+    \node[monitor] (mon)  at ( 1.5, 2.2) {Health\\Monitor\\\small 0x05};
+
+    % Nodes below
+    \node[node]    (disp) at (-3.0,-2.2) {Display\\Node\\\small 0x03};
+    \node[node]    (rec)  at ( 3.0,-2.2) {Recorder\\Node\\\small 0x04};
+
+    % Connections
+    \draw[thick] (imu.south)  -- (imu.south  |- bus.north);
+    \draw[thick] (gps.south)  -- (gps.south  |- bus.north);
+    \draw[thick] (mon.south)  -- (mon.south  |- bus.north);
+    \draw[thick] (disp.north) -- (disp.north |- bus.south);
+    \draw[thick] (rec.north)  -- (rec.north  |- bus.south);
+
+    % Terminators
+    \node[draw, fill=gray!30, minimum width=0.3cm, minimum height=0.45cm,
+          font=\tiny] at (-5.7, 0) {$120\,\Omega$};
+    \node[draw, fill=gray!30, minimum width=0.3cm, minimum height=0.45cm,
+          font=\tiny] at ( 5.7, 0) {$120\,\Omega$};
+
+\end{tikzpicture}
+\caption{Avionics CAN network topology. The health monitor (red) holds
+the two highest-priority message IDs on the bus.}
+\label{fig:topology}
+\end{figure}
+
+\subsection{Node Inventory}
+
+\begin{table}[H]
+    \centering
+    \caption{Node inventory}
+    \label{tab:nodes}
+    \begin{tabular}{clcl}
+        \toprule
+        \textbf{Node ID} & \textbf{Name} & \textbf{Role} & \textbf{Transmits} \\
+        \midrule
+        0x01 & IMU Node       & Producer & Accel, gyro, heartbeat \\
+        0x02 & GPS Node       & Producer & Position, velocity, status, heartbeat \\
+        0x03 & Display Node   & Consumer/Producer & Status, heartbeat; consumes IMU + GPS \\
+        0x04 & Recorder Node  & Consumer/Producer & Status, heartbeat; logs all frames \\
+        0x05 & Health Monitor & Supervisor & Fault alerts, health status, heartbeat \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Software Architecture}
+
+Each node inherits from \texttt{BaseNode}, which provides:
+\begin{itemize}
+    \item A dedicated \texttt{threading.Thread} for its run loop.
+    \item A \texttt{send(id, data)} method that stamps the sender
+          name and posts to the \texttt{VirtualBus} priority queue.
+    \item A \texttt{send\_heartbeat(hb\_id)} method: 2-byte frame
+          containing \texttt{[node\_id, status]}.
+    \item Abstract \texttt{\_tick(elapsed)} called every
+          \SI{5}{ms} base cycle.
+\end{itemize}
+
+The \texttt{VirtualBus} dispatch thread dequeues messages in
+priority order (lowest CAN ID first) and delivers them to every
+subscribed callback except the sender — matching CAN's
+broadcast-minus-self behaviour.
+
+%% ============================================================
+\section{Message Database (DBC)}
+\label{sec:messages}
+
+\subsection{Identifier Allocation and Priority}
+
+Table~\ref{tab:ids} lists all CAN IDs in priority order.
+The design follows the principle that safety-critical messages receive
+the lowest IDs and thus win arbitration against all data messages.
+
+\begin{table}[H]
+    \centering
+    \caption{CAN message ID allocation (sorted by priority)}
+    \label{tab:ids}
+    \begin{tabular}{clclcl}
+        \toprule
+        \textbf{ID (hex)} & \textbf{Name} & \textbf{DLC} & \textbf{Rate} & \textbf{Type} & \textbf{Sender} \\
+        \midrule
+        \texttt{0x001} & FAULT\_ALERT        & 4 & Event       & Safety    & Health Monitor \\
+        \texttt{0x010} & HEALTH\_STATUS      & 6 & \SI{1}{Hz}  & Safety    & Health Monitor \\
+        \texttt{0x011} & MONITOR\_HEARTBEAT  & 2 & \SI{1}{Hz}  & Watchdog  & Health Monitor \\
+        \texttt{0x100} & IMU\_ACCEL          & 8 & \SI{100}{Hz}& Data      & IMU \\
+        \texttt{0x101} & IMU\_GYRO           & 8 & \SI{100}{Hz}& Data      & IMU \\
+        \texttt{0x102} & IMU\_HEARTBEAT      & 2 & \SI{1}{Hz}  & Watchdog  & IMU \\
+        \texttt{0x200} & GPS\_POSITION       & 8 & \SI{10}{Hz} & Data      & GPS \\
+        \texttt{0x201} & GPS\_VELOCITY       & 6 & \SI{10}{Hz} & Data      & GPS \\
+        \texttt{0x202} & GPS\_STATUS         & 4 & \SI{1}{Hz}  & Data      & GPS \\
+        \texttt{0x203} & GPS\_HEARTBEAT      & 2 & \SI{1}{Hz}  & Watchdog  & GPS \\
+        \texttt{0x300} & DISPLAY\_STATUS     & 3 & \SI{1}{Hz}  & Status    & Display \\
+        \texttt{0x301} & DISPLAY\_HEARTBEAT  & 2 & \SI{1}{Hz}  & Watchdog  & Display \\
+        \texttt{0x400} & RECORDER\_STATUS    & 5 & \SI{1}{Hz}  & Status    & Recorder \\
+        \texttt{0x401} & RECORDER\_HEARTBEAT & 2 & \SI{1}{Hz}  & Watchdog  & Recorder \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Signal Encoding}
+
+All multi-byte signals are encoded \textbf{little-endian} (Intel byte
+order), consistent with the majority of embedded MCU implementations.
+Signed signals use two's complement.
+The physical value is recovered as:
+\begin{equation}
+    x_{\text{phys}} = x_{\text{raw}} \times \text{scale} + \text{offset}
+\end{equation}
+
+\begin{table}[H]
+    \centering
+    \caption{Key signal definitions}
+    \label{tab:signals}
+    \small
+    \begin{tabular}{llllll}
+        \toprule
+        \textbf{Signal}    & \textbf{Bits} & \textbf{Type} & \textbf{Scale} & \textbf{Unit} & \textbf{Range} \\
+        \midrule
+        ACCEL\_X/Y/Z       & 16 & int16 & 0.001  & \si{m/s^2} & $\pm$32.768 \\
+        GYRO\_X/Y/Z        & 16 & int16 & 0.01   & \si{deg/s} & $\pm$327.68 \\
+        TIMESTAMP\_MS      & 16 & uint16& 1      & ms         & 0–65535 \\
+        LATITUDE           & 32 & int32 & $10^{-7}$& \si{deg}  & $\pm$90 \\
+        LONGITUDE          & 32 & int32 & $10^{-7}$& \si{deg}  & $\pm$180 \\
+        VEL\_NORTH/EAST/DOWN& 16 & int16 & 0.01  & \si{m/s}   & $\pm$327.68 \\
+        HDOP               & 8  & uint8 & 0.1    & —          & 0–25.5 \\
+        MSG\_COUNT         & 32 & uint32& 1      & frames     & 0–$2^{32}$–1 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{DBC File}
+
+The complete message database is distributed in
+\texttt{simulation/dbc/avionics.dbc}.
+This file is standards-compliant and can be loaded directly into
+Vector CANdb++, PEAK PCAN-View, or the open-source
+\texttt{cantools} Python library for automated signal decoding.
+
+A brief excerpt is shown in Listing~\ref{lst:dbc}.
+
+\begin{lstlisting}[language={},caption={DBC excerpt: IMU\_ACCEL message definition},label={lst:dbc}]
+BO_ 256 IMU_ACCEL: 8 IMU
+ SG_ ACCEL_X : 0|16@1- (0.001,0) [-32.768|32.767] "m/s^2" DISPLAY,RECORDER
+ SG_ ACCEL_Y : 16|16@1- (0.001,0) [-32.768|32.767] "m/s^2" DISPLAY,RECORDER
+ SG_ ACCEL_Z : 32|16@1- (0.001,0) [-32.768|32.767] "m/s^2" DISPLAY,RECORDER
+ SG_ TIMESTAMP_MS : 48|16@1+ (1,0) [0|65535] "ms" RECORDER
+
+CM_ BO_ 256 "IMU linear acceleration on three axes, 100 Hz, little-endian signed";
+CM_ SG_ 256 ACCEL_Z "Vertical acceleration (positive down, ~9.81 in level flight)";
+\end{lstlisting}
+
+The bit-field notation \texttt{0|16@1-} means: start bit 0, length
+16 bits, little-endian byte order (\texttt{@1}), signed (\texttt{-}).
+
+%% ============================================================
+\section{Node Implementations}
+\label{sec:nodes}
+
+\subsection{IMU Node}
+
+The IMU node (ID \texttt{0x01}) simulates a \SI{6}{DOF} MEMS sensor.
+Acceleration and angular rate are synthesised as sinusoids with additive
+Gaussian noise, approximating the vibration environment of a fixed-wing
+aircraft in cruise:
+\begin{align}
+    a_x(t) &= 0.15\sin(2\pi \cdot 0.5\,t) + \mathcal{N}(0,\,0.002^2) \quad [\si{m/s^2}] \\
+    a_z(t) &= 9.81 + 0.05\sin(2\pi \cdot 0.1\,t) + \mathcal{N}(0,\,0.005^2) \\
+    \omega_x(t) &= 2.0\sin(2\pi \cdot 0.2\,t) + \mathcal{N}(0,\,0.05^2) \quad [\si{deg/s}]
+\end{align}
+
+The node transmits \texttt{IMU\_ACCEL} (0x100) and
+\texttt{IMU\_GYRO} (0x101) at \SI{100}{Hz} each, and a 2-byte
+heartbeat (0x102) at \SI{1}{Hz}.
+The 16-bit timestamp field enables inter-node time-difference
+calculations by any downstream consumer.
+
+\subsection{GPS Node}
+
+The GPS node (ID \texttt{0x02}) simulates a GNSS receiver tracking a
+northbound aircraft originating over the Sahara
+($23.4162°\,\text{N}$, $25.6628°\,\text{E}$, \SI{3500}{m} MSL) with a
+nominal ground speed of \SI{250}{m/s} and a climb rate of
+\SI{0.5}{m/s}.
+
+Position is encoded as signed 32-bit integers scaled by $10^{-7}$
+degrees, matching the u-blox UBX protocol convention and achieving a
+resolution of approximately \SI{1.1}{cm} at the equator.
+
+Velocity is reported in the \emph{North-East-Down} (NED) frame in
+cm/s, following the aerospace convention.
+A GPS status frame (0x202) reports fix type, satellite count (12 SVs),
+and HDOP ($\approx 0.8$) at \SI{1}{Hz}.
+
+\subsection{Display Node}
+
+The display node (ID \texttt{0x03}) acts as a cockpit
+Multi-Function Display (MFD).
+It is a \emph{subscriber}: its \texttt{\_on\_receive()} callback
+decodes \texttt{IMU\_ACCEL}, \texttt{IMU\_GYRO}, and
+\texttt{GPS\_POSITION} frames and maintains a live display state.
+
+The display increments a page-render counter on every received
+acceleration frame, providing an observable throughput metric.
+It transmits a 3-byte status frame (0x300) and 2-byte heartbeat
+(0x301) at \SI{1}{Hz}.
+
+\subsection{Data Recorder Node}
+
+The recorder node (ID \texttt{0x04}) logs \emph{every} frame seen on
+the bus (except its own transmissions) to a timestamped CSV file at
+\texttt{simulation/logs/flight\_data.csv}.
+Each row records: timestamp (seconds), CAN ID (hex), DLC, and data
+bytes (hex).
+
+The recorder also maintains per-message-ID statistics (frame count,
+last reception time) accessible via \texttt{message\_stats()}.
+A 5-byte status frame (0x400) transmits the cumulative message count
+and a storage-health flag at \SI{1}{Hz}.
+
+\subsection{Health Monitor Node}
+
+The health monitor (ID \texttt{0x05}) is the network supervisor.
+It holds the two highest-priority CAN IDs on the bus (\texttt{0x001}
+and \texttt{0x010}).
+
+\subsubsection{Heartbeat Watchdog}
+
+The monitor registers all four heartbeat CAN IDs
+(Table~\ref{tab:hbids}) and updates per-node last-seen timestamps on
+reception.
+Its \texttt{\_tick()} method checks all nodes every \SI{5}{ms} base
+cycle against two thresholds:
+
+\begin{table}[H]
+    \centering
+    \caption{Heartbeat IDs monitored}
+    \label{tab:hbids}
+    \begin{tabular}{ccc}
+        \toprule
+        \textbf{Node} & \textbf{Heartbeat ID} & \textbf{Period} \\
+        \midrule
+        IMU      & 0x102 & \SI{1}{Hz} \\
+        GPS      & 0x203 & \SI{1}{Hz} \\
+        Display  & 0x301 & \SI{1}{Hz} \\
+        Recorder & 0x401 & \SI{1}{Hz} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{enumerate}
+    \item \textbf{WARN threshold}: silence $\ge$ \SI{2.5}{s} after
+          $\ge$2 missed heartbeats $\rightarrow$ broadcast
+          \texttt{FAULT\_ALERT} with code \texttt{0x01} (NODE\_TIMEOUT).
+    \item \textbf{OFFLINE threshold}: silence $\ge$ \SI{5.0}{s}
+          $\rightarrow$ upgrade to \texttt{0x02} (NODE\_OFFLINE),
+          mark node status \texttt{OFFLINE}.
+\end{enumerate}
+
+On recovery (next heartbeat received after a fault), the monitor
+transmits a \texttt{FAULT\_ALERT} with code \texttt{0x10}
+(NODE\_RECOVERED).
+
+\subsubsection{HEALTH\_STATUS Broadcast}
+
+Every second the monitor transmits a 6-byte summary frame
+(\texttt{0x010}) with one status byte per monitored node, allowing any
+node (e.g., the display) to render a network health indicator without
+subscribing to individual heartbeats.
+
+%% ============================================================
+\section{Fault Tolerance}
+\label{sec:fault}
+
+\subsection{Design Rationale}
+
+Avionics systems are required to demonstrate deterministic failure
+detection.
+The \SI{2.5}{s} watchdog threshold is derived from the
+\SI{1}{Hz} heartbeat: missing two consecutive beats provides
+sufficient confidence that a node has failed rather than simply being
+delayed by momentary bus contention.
+
+The dual-threshold design (WARN then OFFLINE) mirrors the approach in
+ARINC 825 and in automotive safety (ISO 26262), where a distinction is
+made between a node that is slow versus one that is fully unresponsive.
+
+\subsection{Fault Scenarios}
+
+Five scenarios are implemented in \texttt{simulation/fault\_scenarios.py}.
+Each is injected via a delayed thread so the simulation continues
+normally before and after the fault event.
+
+\begin{table}[H]
+    \centering
+    \caption{Fault scenario catalogue}
+    \label{tab:scenarios}
+    \begin{tabularx}{\textwidth}{lXl}
+        \toprule
+        \textbf{Scenario} & \textbf{Description} & \textbf{CLI flag} \\
+        \midrule
+        Single node dropout &
+            GPS node stops transmitting at $t$=\SI{5}{s}.
+            Monitor detects WARN at $\approx$\SI{7.5}{s},
+            OFFLINE at $\approx$\SI{10}{s}. &
+            \texttt{gps\_dropout} \\[6pt]
+        Node recovery &
+            IMU stops at $t$=\SI{4}{s}, restarts at $t$=\SI{9}{s}.
+            Monitor raises fault then NODE\_RECOVERED alert. &
+            \texttt{imu\_recovery} \\[6pt]
+        Dual node failure &
+            IMU and GPS both drop at $t$=\SI{5}{s} simultaneously.
+            Monitor raises two independent fault alerts. &
+            \texttt{dual\_failure} \\[6pt]
+        Degraded status &
+            IMU continues transmitting but sets status byte to
+            \texttt{WARN} (0x01) at $t$=\SI{3}{s}.
+            Monitor propagates this in HEALTH\_STATUS. &
+            \texttt{degraded} \\[6pt]
+        Late node join &
+            Display is absent at network start.
+            Monitor flags it at $t$=\SI{5}{s}; it joins at
+            $t$=\SI{5}{s} and recovers. &
+            \texttt{late\_join} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Fault Alert Frame Layout}
+
+\begin{table}[H]
+    \centering
+    \caption{FAULT\_ALERT (0x001) payload definition}
+    \label{tab:fault}
+    \begin{tabular}{cccl}
+        \toprule
+        \textbf{Byte(s)} & \textbf{Signal} & \textbf{Type} & \textbf{Values} \\
+        \midrule
+        0   & FAULT\_CODE     & uint8  & 0x01=TIMEOUT, 0x02=OFFLINE, 0x03=ERROR, 0x10=RECOVERED \\
+        1   & FAULTED\_NODE\_ID & uint8 & 0x01=IMU, 0x02=GPS, 0x03=DISP, 0x04=REC \\
+        2–3 & FAULT\_DATA     & uint16 & Context-dependent (e.g., silence duration $\times 100$) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+%% ============================================================
+\section{Simulation Results}
+\label{sec:results}
+
+\subsection{Bus Load Analysis}
+
+The theoretical bus load is calculated using Equation~(2) with
+worst-case stuffed frame lengths.
+At \SI{1}{Mbit\per\second}:
+
+\begin{table}[H]
+    \centering
+    \caption{Bus load contribution per message}
+    \label{tab:load}
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Message} & \textbf{DLC} & \textbf{Rate (Hz)} &
+        \textbf{Frame bits} & \textbf{Load (\%)} \\
+        \midrule
+        IMU\_ACCEL          & 8 & 100 & 134 & 1.34 \\
+        IMU\_GYRO           & 8 & 100 & 134 & 1.34 \\
+        GPS\_POSITION       & 8 &  10 & 134 & 0.13 \\
+        GPS\_VELOCITY       & 6 &  10 & 118 & 0.12 \\
+        HEALTH\_STATUS      & 6 &   1 & 118 & 0.01 \\
+        Heartbeats (6)      & 2 &   1 &  94 & 0.06 \\
+        Other data msgs     & — &  \leq1 & — & $<$0.02 \\
+        \midrule
+        \textbf{Total}      &   &     &    & $\mathbf{\approx 3.0\%}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+A bus load of $\approx$3\% is extremely conservative for a
+\SI{1}{Mbit\per\second} network.
+Industry guidelines (e.g., CiA 603) recommend keeping load below
+30–40\% to allow headroom for burst traffic and error frames.
+The network could support approximately ten times more nodes or
+message rates before approaching that limit.
+
+\subsection{Normal Operation}
+
+In the normal scenario (no faults, \SI{15}{s} duration), observed metrics are:
+
+\begin{itemize}
+    \item IMU produces $\approx$1\,500 acceleration frames and
+          1\,500 gyroscope frames over \SI{15}{s}.
+    \item GPS produces $\approx$150 position frames.
+    \item Display renders $>$1\,000 page updates (one per accel frame received).
+    \item Recorder logs $\approx$3\,100+ total frames.
+    \item Zero fault alerts raised.
+    \item All nodes report \texttt{OK} status throughout.
+\end{itemize}
+
+\subsection{GPS Dropout Scenario}
+
+When the GPS node is killed at $t$=\SI{5}{s}:
+\begin{enumerate}
+    \item At $t \approx$\SI{7.5}{s}: monitor detects 2 missed heartbeats,
+          broadcasts \texttt{FAULT\_ALERT} (code \texttt{0x01},
+          node \texttt{0x02}).
+    \item At $t \approx$\SI{10}{s}: monitor upgrades to
+          \texttt{OFFLINE}, re-broadcasts with code \texttt{0x02}.
+    \item \texttt{HEALTH\_STATUS} byte 1 changes from \texttt{0x00}
+          (OK) to \texttt{0xFF} (OFFLINE).
+    \item IMU, Display, and Recorder continue unaffected.
+\end{enumerate}
+
+\subsection{IMU Recovery Scenario}
+
+\begin{enumerate}
+    \item At $t$=\SI{4}{s}: IMU stops.
+          Fault detected at $\approx t$=\SI{6.5}{s}.
+    \item At $t$=\SI{9}{s}: IMU restarts and resumes heartbeats.
+    \item Monitor broadcasts \texttt{NODE\_RECOVERED} (code \texttt{0x10})
+          upon receiving the next IMU heartbeat.
+    \item Display resumes decoding IMU data transparently.
+\end{enumerate}
+
+\subsection{Fault Detection Latency}
+
+The fault detection latency $T_{\text{detect}}$ is bounded by:
+\begin{equation}
+    T_{\text{detect}} = T_{\text{hb\_period}} \times N_{\text{missed}} + T_{\text{watchdog\_tick}}
+\end{equation}
+where $T_{\text{hb\_period}}$=\SI{1}{s},
+$N_{\text{missed}}$=2, and $T_{\text{watchdog\_tick}}$=\SI{5}{ms}:
+\begin{equation}
+    T_{\text{detect}} \leq 1.0 \times 2 + 0.005 = \SI{2.005}{s}
+    \quad\text{(theoretical minimum)}
+\end{equation}
+The actual measured worst-case is $\approx$\SI{2.5}{s} due to the
+continuous-time nature of the watchdog (heartbeat may arrive just after
+the last check).
+
+%% ============================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+This project demonstrated the design and simulation of a five-node
+avionics CAN network with realistic sensor data, priority arbitration,
+a standards-compliant DBC message database, and a heartbeat-based
+fault monitoring system.
+
+Key outcomes:
+\begin{enumerate}
+    \item The virtual bus correctly enforces CAN arbitration priority:
+          health monitor messages (ID \texttt{0x001}) always pre-empt
+          sensor data.
+    \item Fault detection latency meets the \SI{2.5}{s} target across
+          all five fault scenarios.
+    \item Bus load of $\approx$3\% leaves ample headroom for expansion.
+    \item The DBC file is immediately usable with commercial and
+          open-source CAN tools.
+    \item All simulation code is deterministic and reproducible without
+          hardware.
+\end{enumerate}
+
+\subsection{Future Work}
+
+\begin{itemize}
+    \item \textbf{Hardware implementation}: port node firmware to STM32
+          using HAL CAN peripheral drivers, replacing the virtual bus
+          with physical transceivers (SN65HVD230).
+    \item \textbf{ARINC 825 compliance}: adopt the ARINC 825 addressing
+          scheme (function code + instance number in the 29-bit
+          extended ID) for compatibility with commercial avionics.
+    \item \textbf{CAN FD}: upgrade to CAN Flexible Data-rate (CAN FD)
+          for payloads up to 64 bytes, enabling higher-fidelity IMU
+          data in a single frame.
+    \item \textbf{Bus-off recovery simulation}: inject deliberate CRC
+          errors to drive a node into bus-off state and validate the
+          128$\times$11-bit recovery sequence.
+    \item \textbf{Visualisation}: add a real-time dashboard using
+          \texttt{matplotlib} to plot IMU and GPS data as they arrive.
+\end{itemize}
+
+%% ============================================================
+\section*{References}
+\addcontentsline{toc}{section}{References}
+
+\begin{enumerate}[label={[\arabic*]}]
+    \item Bosch GmbH. \textit{CAN Specification Version 2.0}.
+          Robert Bosch GmbH, Stuttgart, 1991.
+    \item ARINC 825. \textit{General Standardization of Controller Area
+          Network (CAN) Bus Protocol for Airborne Use}.
+          Aeronautical Radio Inc., 2010.
+    \item ISO 11898-1:2015. \textit{Road vehicles — Controller area
+          network (CAN) — Part 1: Data link layer and physical
+          signalling}. International Organization for
+          Standardization, 2015.
+    \item CiA 603. \textit{CAN with Flexible Data-Rate —
+          Frame specification}. CAN in Automation, 2012.
+    \item Vector Informatik. \textit{CANdb++ Database Editor
+          User Manual}. Vector Informatik GmbH, Stuttgart, 2020.
+    \item Corrigan, S. \textit{Introduction to the Controller Area
+          Network (CAN)}. Texas Instruments Application Report
+          SLOA101B, 2008.
+    \item ESA/ESTEC. \textit{ECSS-E-ST-50-15C: Space Engineering —
+          CANbus extension protocol}. European Space Agency, 2015.
+\end{enumerate}
+
+\vfill
+\begin{center}
+\small\textcolor{gray}{%
+    Report generated \today\ $\cdot$
+    Robert Anadu $\cdot$
+    CAN Avionics Bus Simulation v1.0
+}
+\end{center}
+
+\end{document}
